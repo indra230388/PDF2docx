@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF to DOCX Converter</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 32px rgba(0,0,0,0.10);
+      padding: 48px 40px;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #1a202c;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      color: #718096;
+      font-size: 0.92rem;
+      margin-bottom: 36px;
+    }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed #c3cfe2;
+      border-radius: 12px;
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #f7fafc;
+      margin-bottom: 24px;
+      position: relative;
+    }
+    .drop-zone.drag-over {
+      border-color: #4299e1;
+      background: #ebf8ff;
+    }
+    .drop-zone.has-file {
+      border-color: #48bb78;
+      background: #f0fff4;
+    }
+
+    .drop-icon {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 12px;
+      color: #a0aec0;
+    }
+    .drop-zone.has-file .drop-icon { color: #48bb78; }
+
+    .drop-label {
+      font-size: 0.95rem;
+      color: #4a5568;
+    }
+    .drop-label span {
+      color: #4299e1;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .drop-hint {
+      font-size: 0.8rem;
+      color: #a0aec0;
+      margin-top: 6px;
+    }
+
+    #file-input { display: none; }
+
+    .file-info {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: #f0fff4;
+      border: 1px solid #9ae6b4;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 24px;
+      font-size: 0.88rem;
+      color: #276749;
+    }
+    .file-info.visible { display: flex; }
+    .file-info svg { flex-shrink: 0; }
+    .file-name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .remove-file {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #9ae6b4;
+      padding: 2px;
+      display: flex;
+      align-items: center;
+    }
+    .remove-file:hover { color: #276749; }
+
+    /* Buttons */
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .btn-convert {
+      background: #4299e1;
+      color: #fff;
+      margin-bottom: 12px;
+    }
+    .btn-convert:not(:disabled):hover { background: #3182ce; }
+
+    .btn-download {
+      background: #48bb78;
+      color: #fff;
+      display: none;
+    }
+    .btn-download.visible { display: flex; }
+    .btn-download:not(:disabled):hover { background: #38a169; }
+
+    /* Status */
+    .status {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 16px;
+    }
+    .status.visible { display: flex; }
+    .status.info   { background: #ebf8ff; color: #2b6cb0; border: 1px solid #bee3f8; }
+    .status.error  { background: #fff5f5; color: #c53030; border: 1px solid #fed7d7; }
+    .status.success { background: #f0fff4; color: #276749; border: 1px solid #9ae6b4; }
+
+    /* Spinner */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+    .spinner.dark {
+      border-color: rgba(66,153,225,0.3);
+      border-top-color: #2b6cb0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .progress-bar-wrap {
+      display: none;
+      height: 4px;
+      background: #e2e8f0;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .progress-bar-wrap.visible { display: block; }
+    .progress-bar {
+      height: 100%;
+      background: #4299e1;
+      border-radius: 4px;
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>PDF to DOCX Converter</h1>
+    <p class="subtitle">Upload a PDF (including locked/restricted files) and download it as an editable Word document.</p>
+
+    <!-- Drop Zone -->
+    <div class="drop-zone" id="drop-zone">
+      <svg class="drop-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M28 4H12a4 4 0 0 0-4 4v32a4 4 0 0 0 4 4h24a4 4 0 0 0 4-4V20L28 4z"/>
+        <polyline points="28 4 28 20 44 20"/>
+        <line x1="24" y1="30" x2="24" y2="38"/>
+        <polyline points="20 34 24 30 28 34"/>
+      </svg>
+      <p class="drop-label">Drag &amp; drop your PDF here, or <span id="browse-link">browse</span></p>
+      <p class="drop-hint">Supports locked / restricted PDFs &bull; Max 50 MB</p>
+      <input type="file" id="file-input" accept=".pdf" />
+    </div>
+
+    <!-- Selected file info -->
+    <div class="file-info" id="file-info">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+      </svg>
+      <span class="file-name" id="file-name-label"></span>
+      <button class="remove-file" id="remove-file" title="Remove file">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- Status message -->
+    <div class="status" id="status">
+      <span id="status-icon"></span>
+      <span id="status-text"></span>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="progress-bar-wrap" id="progress-wrap">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+
+    <!-- Convert button -->
+    <button class="btn btn-convert" id="btn-convert" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="16 3 21 3 21 8"/><polyline points="8 21 3 21 3 16"/>
+        <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+      </svg>
+      Convert to DOCX
+    </button>
+
+    <!-- Download button -->
+    <button class="btn btn-download" id="btn-download">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Download DOCX
+    </button>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const browseLink = document.getElementById('browse-link');
+    const fileInfo = document.getElementById('file-info');
+    const fileNameLabel = document.getElementById('file-name-label');
+    const removeFileBtn = document.getElementById('remove-file');
+    const btnConvert = document.getElementById('btn-convert');
+    const btnDownload = document.getElementById('btn-download');
+    const statusEl = document.getElementById('status');
+    const statusText = document.getElementById('status-text');
+    const statusIcon = document.getElementById('status-icon');
+    const progressWrap = document.getElementById('progress-wrap');
+    const progressBar = document.getElementById('progress-bar');
+
+    let selectedFile = null;
+    let jobId = null;
+    let originalName = null;
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function setStatus(type, message) {
+      statusEl.className = 'status visible ' + type;
+      if (type === 'info') {
+        statusIcon.innerHTML = '<div class="spinner dark"></div>';
+      } else if (type === 'error') {
+        statusIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+      } else {
+        statusIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>';
+      }
+      statusText.textContent = message;
+    }
+
+    function clearStatus() {
+      statusEl.className = 'status';
+    }
+
+    function setProgress(pct) {
+      progressWrap.classList.toggle('visible', pct > 0 && pct < 100);
+      progressBar.style.width = pct + '%';
+    }
+
+    function selectFile(file) {
+      if (!file || file.type !== 'application/pdf') {
+        setStatus('error', 'Please select a valid PDF file.');
+        return;
+      }
+      if (file.size > 50 * 1024 * 1024) {
+        setStatus('error', 'File is too large. Maximum size is 50 MB.');
+        return;
+      }
+      selectedFile = file;
+      jobId = null;
+      originalName = null;
+      fileNameLabel.textContent = `${file.name}  (${formatBytes(file.size)})`;
+      fileInfo.classList.add('visible');
+      dropZone.classList.add('has-file');
+      btnConvert.disabled = false;
+      btnDownload.classList.remove('visible');
+      clearStatus();
+      setProgress(0);
+    }
+
+    function resetFile() {
+      selectedFile = null;
+      jobId = null;
+      originalName = null;
+      fileInput.value = '';
+      fileInfo.classList.remove('visible');
+      dropZone.classList.remove('has-file');
+      btnConvert.disabled = true;
+      btnDownload.classList.remove('visible');
+      clearStatus();
+      setProgress(0);
+    }
+
+    browseLink.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('click', (e) => {
+      if (e.target !== browseLink) fileInput.click();
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) selectFile(fileInput.files[0]);
+    });
+
+    removeFileBtn.addEventListener('click', (e) => { e.stopPropagation(); resetFile(); });
+
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) selectFile(file);
+    });
+
+    btnConvert.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      btnConvert.disabled = true;
+      btnDownload.classList.remove('visible');
+      setStatus('info', 'Uploading and converting… this may take a moment for large files.');
+      setProgress(10);
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      // Fake progress animation while waiting
+      let fakeProgress = 10;
+      const progressTimer = setInterval(() => {
+        if (fakeProgress < 85) {
+          fakeProgress += Math.random() * 6;
+          setProgress(Math.min(fakeProgress, 85));
+        }
+      }, 400);
+
+      try {
+        const res = await fetch('/convert', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        clearInterval(progressTimer);
+
+        if (!res.ok) {
+          setProgress(0);
+          setStatus('error', data.error || 'Conversion failed. Please try again.');
+          btnConvert.disabled = false;
+          return;
+        }
+
+        setProgress(100);
+        jobId = data.job_id;
+        originalName = data.original_name;
+        setStatus('success', 'Conversion complete! Click "Download DOCX" to save your file.');
+        btnDownload.classList.add('visible');
+        setTimeout(() => setProgress(0), 600);
+      } catch (err) {
+        clearInterval(progressTimer);
+        setProgress(0);
+        setStatus('error', 'Network error. Please check your connection and try again.');
+        btnConvert.disabled = false;
+      } finally {
+        btnConvert.disabled = false;
+      }
+    });
+
+    btnDownload.addEventListener('click', () => {
+      if (!jobId) return;
+      const filename = encodeURIComponent((originalName || 'converted') + '.docx');
+      window.location.href = `/download/${jobId}/${filename}`;
+    });
+  </script>
+</body>
+</html>
